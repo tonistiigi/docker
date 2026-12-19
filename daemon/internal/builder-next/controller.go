@@ -163,6 +163,7 @@ func newSnapshotterController(ctx context.Context, rt http.RoundTripper, opt Opt
 	wo.RegistryHosts = opt.RegistryHosts
 	wo.Labels = getLabels(opt, wo.Labels)
 	wo.UseCommonSnapshotIDs = true
+	wo.ExternalRefChecker = buildResultRefChecker(wo.LeaseManager, wo.ContentStore, opt.Snapshotter)
 
 	exec, proxyProvider, err := newExecutor(executorOpts{
 		root:                opt.Root,

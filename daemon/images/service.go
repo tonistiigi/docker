@@ -264,3 +264,8 @@ func (i *ImageService) UpdateConfig(maxDownloads, maxUploads int) {
 func (i *ImageService) GetBuildResult(context.Context, digest.Digest, *ocispec.Platform) (*image.Image, error) {
 	return nil, errdefs.InvalidParameter(errors.New("build results are not supported"))
 }
+
+// BuildResultDiskUsage returns 0; the graphdriver image store has no build results.
+func (i *ImageService) BuildResultDiskUsage(context.Context) (int64, error) {
+	return 0, nil
+}

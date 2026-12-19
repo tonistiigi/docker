@@ -44,6 +44,14 @@ func (daemon *Daemon) containerDiskUsage(ctx context.Context, verbose bool) (*ba
 			containers[i].ImageManifestDescriptor = nil
 		}
 
+		// The filesystem of a build result is held by the containers created
+		// from it, so it is counted here, once for all of them.
+		size, err := daemon.imageService.BuildResultDiskUsage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to calculate build result disk usage: %w", err)
+		}
+		du.TotalSize += size
+
 		if verbose {
 			du.Items = containers
 		}

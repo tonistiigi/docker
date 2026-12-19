@@ -122,7 +122,22 @@ func TestBuildResult(t *testing.T) {
 	defer apiClient.ContainerRemove(ctx, ctr2.ID, client.ContainerRemoveOptions{Force: true})
 	assert.Check(t, is.Equal(readFile(ctx, t, apiClient, ctr2.ID, "/hello"), "hello "+t.Name()))
 
-	// The container keeps its files when the build cache is removed.
+	// Build cache used by the container is kept by a normal prune. When it is
+	// removed, the container still has its files.
+	_, err = apiClient.BuildCachePrune(ctx, client.BuildCachePruneOptions{})
+	assert.NilError(t, err)
+	du, err := apiClient.DiskUsage(ctx, client.DiskUsageOptions{BuildCache: true, Verbose: true})
+	assert.NilError(t, err)
+	var found, shared bool
+	for _, r := range du.BuildCache.Items {
+		if strings.Contains(r.Description, "mkfile /hello") {
+			found = true
+			shared = r.Shared
+		}
+	}
+	assert.Check(t, found, "build cache used by the container is kept by prune")
+	assert.Check(t, shared, "build cache used by the container is shared")
+
 	_, err = apiClient.BuildCachePrune(ctx, client.BuildCachePruneOptions{All: true})
 	assert.NilError(t, err)
 	assert.Check(t, is.Equal(readFile(ctx, t, apiClient, ctr.ID, "/hello"), "hello "+t.Name()))
