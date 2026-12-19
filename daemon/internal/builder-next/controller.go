@@ -352,13 +352,13 @@ func newGraphDriverController(ctx context.Context, rt http.RoundTripper, opt Opt
 	})
 
 	cm, err := cache.NewManager(cache.ManagerOpt{
-		Snapshotter:     snapshotter,
-		MetadataStore:   md,
-		PruneRefChecker: refChecker,
-		LeaseManager:    lm,
-		ContentStore:    store,
-		GarbageCollect:  mdb.GarbageCollect,
-		Root:            root,
+		Snapshotter:        snapshotter,
+		MetadataStore:      md,
+		ExternalRefChecker: refChecker,
+		LeaseManager:       lm,
+		ContentStore:       store,
+		GarbageCollect:     mdb.GarbageCollect,
+		Root:               root,
 	})
 	if err != nil {
 		return nil, err
