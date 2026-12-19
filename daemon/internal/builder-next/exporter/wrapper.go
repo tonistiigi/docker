@@ -28,18 +28,20 @@ type BuildkitCallbacks struct {
 // Wraps the containerimage exporter's Resolve method to apply moby-specific
 // overrides to the exporter attributes.
 type imageExporterMobyWrapper struct {
-	exp       exporter.Exporter
-	content   content.Store
-	callbacks BuildkitCallbacks
+	exp         exporter.Exporter
+	content     content.Store
+	callbacks   BuildkitCallbacks
+	buildResult BuildResultOpt
 }
 
 // NewWrapper returns an exporter wrapper that applies moby specific attributes
 // and hooks the export process.
-func NewWrapper(exp exporter.Exporter, content content.Store, callbacks BuildkitCallbacks) (exporter.Exporter, error) {
+func NewWrapper(exp exporter.Exporter, content content.Store, callbacks BuildkitCallbacks, buildResult BuildResultOpt) (exporter.Exporter, error) {
 	return &imageExporterMobyWrapper{
-		exp:       exp,
-		content:   content,
-		callbacks: callbacks,
+		exp:         exp,
+		content:     content,
+		callbacks:   callbacks,
+		buildResult: buildResult,
 	}, nil
 }
 
@@ -48,6 +50,20 @@ func (e *imageExporterMobyWrapper) Resolve(ctx context.Context, id int, exporter
 	if exporterAttrs == nil {
 		exporterAttrs = make(map[string]string)
 	}
+	keepaliveSession, buildResult, err := parseCreateImage(exporterAttrs)
+	if err != nil {
+		return nil, err
+	}
+	if buildResult {
+		return &buildResultExporterInstance{
+			id:               id,
+			attrs:            exporterAttrs,
+			opt:              e.buildResult,
+			content:          e.content,
+			keepaliveSession: keepaliveSession,
+		}, nil
+	}
+
 	reposAndTags, err := overrides.SanitizeRepoAndTags(strings.Split(exporterAttrs[string(exptypes.OptKeyName)], ","))
 	if err != nil {
 		return nil, err

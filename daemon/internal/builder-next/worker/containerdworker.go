@@ -46,7 +46,11 @@ func (w *ContainerdWorker) Exporter(name string, sm *session.Manager) (bkexporte
 		if err != nil {
 			return nil, err
 		}
-		return exporter.NewWrapper(exp, w.ContentStore(), w.callbacks)
+		return exporter.NewWrapper(exp, w.ContentStore(), w.callbacks, exporter.BuildResultOpt{
+			SessionManager: sm,
+			LeaseManager:   w.LeaseManager(),
+			Snapshotter:    w.Snapshotter.Name(),
+		})
 	default:
 		return w.Worker.Exporter(name, sm)
 	}

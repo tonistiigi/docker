@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/containerd/containerd/v2/core/content"
@@ -67,6 +68,11 @@ func (e *imageExporter) Resolve(ctx context.Context, id int, attrs map[string]st
 					return nil, err
 				}
 				i.targetNames = append(i.targetNames, ref)
+			}
+		case "create-image":
+			// Build results without images need the containerd image store.
+			if createImage, err := strconv.ParseBool(v); err != nil || !createImage {
+				return nil, errors.Errorf("create-image=%s requires the containerd image store", v)
 			}
 		default:
 			if i.meta == nil {
