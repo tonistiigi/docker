@@ -14,6 +14,7 @@ import (
 	containertypes "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/v2/daemon/container"
+	"github.com/moby/moby/v2/daemon/internal/buildresult"
 	"github.com/moby/moby/v2/daemon/internal/filters"
 	"github.com/moby/moby/v2/daemon/internal/image"
 	"github.com/moby/moby/v2/daemon/server/backend"
@@ -626,6 +627,12 @@ func (daemon *Daemon) refreshImage(ctx context.Context, s *container.Snapshot) *
 
 	// If these match, there's nothing to refresh.
 	if s.Image == s.ImageID {
+		return &c
+	}
+
+	// A build result reference always names the same build result; it is
+	// shown as the reference the container was created from.
+	if _, ok, _ := buildresult.ParseRef(s.Image); ok {
 		return &c
 	}
 

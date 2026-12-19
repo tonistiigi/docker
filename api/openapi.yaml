@@ -1426,6 +1426,12 @@ components:
           description: |
             The name (or reference) of the image to use when creating the container,
             or which was used when the container was created.
+
+            From API v1.58, `@build:<digest>` instead names a build result: the
+            filesystem and image config produced by a build exported with
+            `create-image=false`. A build result can only be used while the
+            build that produced it, or a container created from it, keeps it
+            alive.
           type: "string"
           example: "example-image:1.0"
         Volumes:
@@ -8475,7 +8481,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: "no such image"
+          description: "no such image or build result"
           content:
             "application/json":
               schema:

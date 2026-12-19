@@ -100,6 +100,10 @@ type Container struct {
 
 	ImagePlatform ocispec.Platform
 
+	// ImageIsBuildResult is set when ImageID is the digest of a build result
+	// instead of an image.
+	ImageIsBuildResult bool `json:",omitempty"`
+
 	RestartCount             int
 	HasBeenStartedBefore     bool
 	HasBeenManuallyStopped   bool // used for unless-stopped restart policy

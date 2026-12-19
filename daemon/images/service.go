@@ -17,7 +17,9 @@ import (
 	"github.com/moby/moby/v2/daemon/internal/image"
 	"github.com/moby/moby/v2/daemon/internal/layer"
 	refstore "github.com/moby/moby/v2/daemon/internal/refstore"
+	"github.com/moby/moby/v2/errdefs"
 	"github.com/opencontainers/go-digest"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/pkg/errors"
 )
 
@@ -256,4 +258,9 @@ func (i *ImageService) UpdateConfig(maxDownloads, maxUploads int) {
 	if i.uploadManager != nil && maxUploads != 0 {
 		i.uploadManager.SetConcurrency(maxUploads)
 	}
+}
+
+// GetBuildResult is not supported by the graphdriver image store.
+func (i *ImageService) GetBuildResult(context.Context, digest.Digest, *ocispec.Platform) (*image.Image, error) {
+	return nil, errdefs.InvalidParameter(errors.New("build results are not supported"))
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/v2/daemon/internal/buildresult"
 	"github.com/moby/moby/v2/daemon/internal/filters"
 	"github.com/moby/moby/v2/daemon/internal/runconfig"
 	"github.com/moby/moby/v2/daemon/internal/timestamp"
@@ -780,6 +781,12 @@ func (c *containerRouter) postContainersCreate(ctx context.Context, w http.Respo
 	if versions.LessThan(version, "1.56") {
 		// Ignore Umask because it was added in API v1.56.
 		hostConfig.Umask = nil
+	}
+
+	if versions.LessThan(version, "1.58") && strings.HasPrefix(config.Image, buildresult.RefPrefix) {
+		// Build results were added in API v1.58. Older versions rejected
+		// these values as malformed image references.
+		return errdefs.InvalidParameter(errors.New("invalid reference format"))
 	}
 
 	ccr, err := c.backend.ContainerCreate(ctx, backend.ContainerCreateConfig{

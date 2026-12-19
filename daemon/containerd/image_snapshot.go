@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/containerd/containerd/v2/core/content"
 	c8dimages "github.com/containerd/containerd/v2/core/images"
 	"github.com/containerd/containerd/v2/core/leases"
 	"github.com/containerd/containerd/v2/core/mount"
@@ -13,10 +14,12 @@ import (
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/containerd/log"
 	"github.com/moby/moby/v2/daemon/container"
+	"github.com/moby/moby/v2/daemon/internal/buildresult"
 	"github.com/moby/moby/v2/daemon/internal/image"
 	"github.com/moby/moby/v2/daemon/internal/layer"
 	"github.com/moby/moby/v2/daemon/snapshotter"
 	"github.com/moby/moby/v2/errdefs"
+	"github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/identity"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/pkg/errors"
@@ -33,7 +36,12 @@ func (i *ImageService) CreateLayer(ctr *container.Container, initFunc layer.Moun
 		StorageOpt: ctr.HostConfig.StorageOpt,
 	}
 
-	return i.createLayer(descriptor, ctr.ID, rwLayerOpts, initFunc)
+	var buildResult digest.Digest
+	if ctr.ImageIsBuildResult {
+		buildResult = digest.Digest(ctr.ImageID)
+	}
+
+	return i.createLayer(descriptor, buildResult, ctr.ID, rwLayerOpts, initFunc)
 }
 
 // CreateLayerFromImage creates a new layer from an image
@@ -43,10 +51,10 @@ func (i *ImageService) CreateLayerFromImage(img *image.Image, layerName string, 
 		descriptor = img.Details.ManifestDescriptor
 	}
 
-	return i.createLayer(descriptor, layerName, rwLayerOpts, nil)
+	return i.createLayer(descriptor, "", layerName, rwLayerOpts, nil)
 }
 
-func (i *ImageService) createLayer(descriptor *ocispec.Descriptor, layerName string, rwLayerOpts *layer.CreateRWLayerOpts, initFunc layer.MountInit) (_ container.RWLayer, retErr error) {
+func (i *ImageService) createLayer(descriptor *ocispec.Descriptor, buildResult digest.Digest, layerName string, rwLayerOpts *layer.CreateRWLayerOpts, initFunc layer.MountInit) (_ container.RWLayer, retErr error) {
 	ctx := context.TODO()
 	var parentSnapshot string
 	if descriptor != nil {
@@ -63,7 +71,13 @@ func (i *ImageService) createLayer(descriptor *ocispec.Descriptor, layerName str
 	// removing this lease and only temporarily holding a lease on re-create, using
 	// non-expiring leases introduces the possibility of leaking resources.
 	ls := i.client.LeasesService()
-	lease, err := ls.Create(ctx, leases.WithID(layerName))
+	leaseOpts := []leases.Opt{leases.WithID(layerName)}
+	if buildResult != "" {
+		// The container keeps the build result alive for as long as it
+		// exists, so that more containers can be created from it.
+		leaseOpts = append(leaseOpts, leases.WithLabel(buildresult.LeaseLabel, buildResult.String()))
+	}
+	lease, err := ls.Create(ctx, leaseOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +89,30 @@ func (i *ImageService) createLayer(descriptor *ocispec.Descriptor, layerName str
 		}
 	}()
 	ctx = leases.WithLease(ctx, lease.ID)
+
+	if buildResult != "" {
+		// The result record references the build result's snapshot. Holding
+		// the record before reading it keeps both, even if the build releases
+		// the build result now.
+		if err := ls.AddResource(ctx, lease, leases.Resource{
+			ID:   buildResult.String(),
+			Type: "content",
+		}); err != nil {
+			return nil, err
+		}
+		dt, err := content.ReadBlob(ctx, i.content, ocispec.Descriptor{Digest: buildResult})
+		if err != nil {
+			if cerrdefs.IsNotFound(err) {
+				return nil, errdefs.NotFound(errors.New("build result not found"))
+			}
+			return nil, err
+		}
+		_, src, err := buildresult.ParseRecord(dt)
+		if err != nil {
+			return nil, err
+		}
+		parentSnapshot = src.Snapshot
+	}
 
 	if initFunc != nil {
 		if err := i.prepareInitLayer(ctx, layerName, parentSnapshot, initFunc); err != nil {

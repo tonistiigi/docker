@@ -205,7 +205,7 @@ func (daemon *Daemon) containerStart(ctx context.Context, daemonCfg *configStore
 		// This is for metadata purposes only.
 		// Other lower-level components may make use of this information.
 		is, ok := daemon.imageService.(*mobyc8dstore.ImageService)
-		if !ok {
+		if !ok || container.ImageIsBuildResult {
 			return nil
 		}
 		img, err := is.ResolveImage(ctx, container.Config.Image)

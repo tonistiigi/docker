@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/containerd/log"
 	"github.com/containerd/platforms"
 	containertypes "github.com/moby/moby/api/types/container"
@@ -18,6 +19,7 @@ import (
 	"github.com/moby/moby/v2/daemon/config"
 	"github.com/moby/moby/v2/daemon/container"
 	"github.com/moby/moby/v2/daemon/images"
+	"github.com/moby/moby/v2/daemon/internal/buildresult"
 	"github.com/moby/moby/v2/daemon/internal/image"
 	"github.com/moby/moby/v2/daemon/internal/metrics"
 	"github.com/moby/moby/v2/daemon/internal/multierror"
@@ -93,7 +95,12 @@ func (daemon *Daemon) containerCreate(ctx context.Context, daemonCfg *configStor
 		return containertypes.CreateResponse{Warnings: warnings}, errdefs.InvalidParameter(err)
 	}
 
-	if opts.params.Platform == nil && opts.params.Config.Image != "" {
+	_, isBuildResult, err := buildresult.ParseRef(opts.params.Config.Image)
+	if err != nil {
+		return containertypes.CreateResponse{}, errdefs.InvalidParameter(err)
+	}
+
+	if opts.params.Platform == nil && opts.params.Config.Image != "" && !isBuildResult {
 		img, err := daemon.imageService.GetImage(ctx, opts.params.Config.Image, imagebackend.GetImageOpts{})
 		if err != nil {
 			return containertypes.CreateResponse{}, err
@@ -173,12 +180,25 @@ func (daemon *Daemon) create(ctx context.Context, daemonCfg *config.Config, opts
 		ctr         *container.Container
 		img         *image.Image
 		imgManifest *ocispec.Descriptor
+		buildResult bool
 		imgID       image.ID
 		err         error
 		platform    = platforms.DefaultSpec()
 	)
 
-	if opts.params.Config.Image != "" {
+	buildResultDgst, isBuildResult, err := buildresult.ParseRef(opts.params.Config.Image)
+	if err != nil {
+		return nil, errdefs.InvalidParameter(err)
+	}
+	if isBuildResult {
+		img, err = daemon.imageService.GetBuildResult(ctx, buildResultDgst, opts.params.Platform)
+		if err != nil {
+			return nil, err
+		}
+		buildResult = true
+		platform = img.Platform()
+		imgID = img.ID()
+	} else if opts.params.Config.Image != "" {
 		img, err = daemon.imageService.GetImage(ctx, opts.params.Config.Image, imagebackend.GetImageOpts{Platform: opts.params.Platform})
 		if err != nil {
 			return nil, err
@@ -231,6 +251,7 @@ func (daemon *Daemon) create(ctx context.Context, daemonCfg *config.Config, opts
 	}
 
 	ctr.ImageManifest = imgManifest
+	ctr.ImageIsBuildResult = buildResult
 
 	if err := daemon.registerLinks(ctr); err != nil {
 		return nil, err
@@ -263,6 +284,10 @@ func (daemon *Daemon) create(ctx context.Context, daemonCfg *config.Config, opts
 	// Set RWLayer for container after mount labels have been set
 	rwLayer, err := daemon.imageService.CreateLayer(ctr, setupInitLayer(daemon.idMapping.RootPair()))
 	if err != nil {
+		if ctr.ImageIsBuildResult && cerrdefs.IsNotFound(err) {
+			// The build result was released after it was looked up.
+			return nil, err
+		}
 		return nil, errdefs.System(err)
 	}
 	ctr.RWLayer = rwLayer

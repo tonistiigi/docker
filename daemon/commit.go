@@ -143,6 +143,10 @@ func (daemon *Daemon) CreateImageFromContainer(ctx context.Context, name string,
 		return "", errdefs.Conflict(fmt.Errorf("You cannot commit container %s which is being removed", container.ID))
 	}
 
+	if container.ImageIsBuildResult {
+		return "", errdefs.InvalidParameter(fmt.Errorf("container %s was created from a build result, not an image, and cannot be committed", container.ID))
+	}
+
 	if !c.NoPause && !container.State.IsPaused() {
 		_ = daemon.containerPause(container)
 		defer func() {

@@ -15,6 +15,14 @@ keywords: "API, Docker, rcli, REST, documentation"
 
 ## v1.58 API changes
 
+* `POST /containers/create` now accepts a build result in the `Image` field, as
+  `@build:<digest>`. A build result is the filesystem and image config produced
+  by a build exported with `create-image=false`, without creating an image. It
+  can be used while the build that produced it, or a container created from
+  it, keeps it alive; otherwise the request fails with a 404 status code. The
+  container reports `@build:<digest>` as `Config.Image`, and the digest as
+  `Image`.
+
 ## v1.57 API changes
 
 * `GET /events`: `die` events for containers now include a `restarting`
